@@ -2,69 +2,75 @@
   "name": "SimDraft",
   "version": "1.1.0",
   "private": true,
-  "author": "MGSimard <mgsimard.dev@gmail.com> (https://mgsimard.dev)",
   "description": "League of Legends Draft Simulator",
-  "license": "MIT",
-  "type": "module",
-  "imports": {
-    "#/*": "./src/*"
+  "keywords": [
+    "Drafting Simulator",
+    "League of Legends",
+    "SimDraft"
+  ],
+  "homepage": "https://github.com/MGSimard/simdraft#readme",
+  "bugs": {
+    "url": "https://github.com/MGSimard/simdraft/issues"
   },
+  "license": "MIT",
+  "author": "MGSimard <mgsimard.dev@gmail.com> (https://mgsimard.dev)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MGSimard/simdraft.git"
   },
-  "keywords": [
-    "SimDraft",
-    "League of Legends",
-    "Drafting Simulator"
-  ],
-  "bugs": {
-    "url": "https://github.com/MGSimard/simdraft/issues"
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
   },
-  "homepage": "https://github.com/MGSimard/simdraft#readme",
   "scripts": {
     "dev": "vite dev --port 3000",
     "preview": "vite preview",
     "build": "vite build",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "lint": "oxlint --report-unused-disable-directives",
-    "lint:fix": "oxlint --report-unused-disable-directives --fix",
-    "lint:github": "oxlint --report-unused-disable-directives --format=github",
-    "test": "vitest run"
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "lint:github": "oxlint --format=github",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
   },
   "dependencies": {
-    "@tanstack/react-router": "^1.168.18",
-    "@tanstack/react-router-devtools": "^1.166.13",
-    "@tanstack/router-plugin": "^1.167.18",
+    "@tanstack/react-router": "^1.171.0",
     "clsx": "^2.1.1",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "zod": "^4.3.6",
-    "zustand": "^5.0.12"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.0",
-    "@rolldown/plugin-babel": "^0.2.2",
-    "@tanstack/devtools-vite": "^0.6.0",
-    "@tanstack/eslint-plugin-router": "^1.161.6",
-    "@testing-library/dom": "^10.4.1",
-    "@testing-library/react": "^16.3.2",
-    "@types/babel__core": "^7.20.5",
-    "@types/node": "^25.6.0",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.1",
-    "babel-plugin-react-compiler": "1.0.0",
-    "oxfmt": "^0.44.0",
-    "oxlint": "^1.59.0",
-    "oxlint-tsgolint": "^0.20.0",
-    "typescript": "^6.0.2",
-    "vite": "^8.0.8",
-    "vitest": "^4.1.4"
+    "@tanstack/devtools-vite": "^0.8.7",
+    "@tanstack/eslint-plugin-router": "^1.163.0",
+    "@tanstack/router-plugin": "^1.170.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "oxc-transform-react": "^0.156.0",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@10.33.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.0",
+      "onFail": "download"
+    }
+  },
   "engines": {
-    "node": ">=25.0.0"
-  }
+    "node": ">=26.0.0"
+  },
+  "packageManager": "pnpm@12.29.0"
 }

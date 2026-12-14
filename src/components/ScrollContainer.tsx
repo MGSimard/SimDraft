@@ -1,6 +1,18 @@
-import { useRef, useEffect, useState, useCallback, useMemo, useImperativeHandle, forwardRef, useLayoutEffect } from "react";
+import {
+  useRef,
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useImperativeHandle,
+  forwardRef,
+  useLayoutEffect,
+} from "react";
 
-function debounce<T extends (...args: Array<unknown>) => void>(func: T, delay: number): (...args: Parameters<T>) => void {
+function debounce<T extends (...args: Array<unknown>) => void>(
+  func: T,
+  delay: number
+): (...args: Parameters<T>) => void {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   return (...args: Parameters<T>) => {
     if (timeoutId) {
@@ -10,7 +22,7 @@ function debounce<T extends (...args: Array<unknown>) => void>(func: T, delay: n
       func(...args);
       timeoutId = undefined;
     }, delay);
-  }
+  };
 }
 
 function getDeviceType(): "touch" | "pointer" | "mouse" {
@@ -314,10 +326,7 @@ export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerPro
       ref={wrapperRef}
       className={clientDeviceType === "touch" ? "scrollbarTrackTouch" : undefined}
       id="scrollbar-container">
-      <div
-        id="champion-list"
-        ref={viewportRef}
-        style={styles.viewport}>
+      <div id="champion-list" ref={viewportRef} style={styles.viewport}>
         {children}
       </div>
       {shouldShowScrollbar && (

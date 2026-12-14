@@ -94,7 +94,9 @@ describe("draftStore import validation", () => {
   it("rejects slots filled beyond the current step", () => {
     const draft = buildDraft({ completedSteps: 2, currentStepIndex: 1 });
 
-    expect(() => useDraftStore.getState().importDraft(draft)).toThrow(/unexpected champion assigned beyond completed step/i);
+    expect(() => useDraftStore.getState().importDraft(draft)).toThrow(
+      /unexpected champion assigned beyond completed step/i
+    );
   });
 
   it("rejects drafts marked complete before the final step", () => {

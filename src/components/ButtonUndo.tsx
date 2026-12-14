@@ -9,12 +9,7 @@ export function ButtonUndo() {
   const canUndo = currentStepIndex > 0 && !isOverridingAny;
 
   return (
-    <button
-      type="button"
-      className="bottom-control"
-      aria-label="Undo"
-      onClick={undoStep}
-      disabled={!canUndo}>
+    <button type="button" className="bottom-control" aria-label="Undo" onClick={undoStep} disabled={!canUndo}>
       <IconUndo aria-hidden="true" />
     </button>
   );

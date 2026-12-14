@@ -444,9 +444,7 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
         });
       } catch (error) {
         if (error instanceof z.ZodError) {
-          const errorMessages = error.issues
-            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-            .join(", ");
+          const errorMessages = error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(", ");
           throw new Error(`Invalid draft file: ${errorMessages}`);
         }
         throw new Error("Invalid draft file format");

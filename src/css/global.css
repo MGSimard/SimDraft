@@ -4,7 +4,8 @@
   --sitePadding: 1.6rem;
 
   --fontBeaufort: "Beaufort For LOL", "Times New Roman", "Georgia", "Garamond", "Times", "serif";
-  --fontSpiegel: "Spiegel", "-apple-system", "BlinkMacSystemFont", "avenir next", "avenir", "segoe ui", "helvetica neue",
+  --fontSpiegel:
+    "Spiegel", "-apple-system", "BlinkMacSystemFont", "avenir next", "avenir", "segoe ui", "helvetica neue",
     "helvetica", "Cantarell", "Ubuntu", "roboto", "noto", "arial", "sans-serif";
 
   /* Palette */
@@ -82,12 +83,14 @@ body::after {
   z-index: -1;
 }
 body::before {
-  background: radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrRed4) l c h / 0.5), transparent),
+  background:
+    radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrRed4) l c h / 0.5), transparent),
     radial-gradient(ellipse 30dvw 100dvh at left center, oklch(from var(--clrRed4) l c h / 0.5), transparent),
     radial-gradient(ellipse 30dvw 100dvh at right center, oklch(from var(--clrRed4) l c h / 0.5), transparent);
 }
 body::after {
-  background: radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
+  background:
+    radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
     radial-gradient(ellipse 30dvw 100dvh at left center, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
     radial-gradient(ellipse 30dvw 100dvh at right center, oklch(from var(--clrBlue3) l c h / 0.2), transparent);
 }
@@ -100,7 +103,8 @@ body:has(.theme-picking)::after {
 body:has(.theme-overriding)::before,
 body:has(.theme-overriding)::after {
   opacity: 0;
-  background: radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrGold4) l c h / 0.3), transparent),
+  background:
+    radial-gradient(ellipse 50dvw 30rem at center top, oklch(from var(--clrGold4) l c h / 0.3), transparent),
     radial-gradient(ellipse 30dvw 100dvh at left center, oklch(from var(--clrGold4) l c h / 0.2), transparent),
     radial-gradient(ellipse 30dvw 100dvh at right center, oklch(from var(--clrGold4) l c h / 0.2), transparent);
 }
@@ -661,7 +665,9 @@ a {
 }
 .theme-banning #champion-list button:not(:disabled) {
   border-color: var(--clrRed1);
-  box-shadow: 0 0 0 0.1rem var(--clrHextechBlack), 0 0 0.7rem 0.1rem oklch(0.5192 0.1916 20.04 / 85.1%);
+  box-shadow:
+    0 0 0 0.1rem var(--clrHextechBlack),
+    0 0 0.7rem 0.1rem oklch(0.5192 0.1916 20.04 / 85.1%);
 }
 .theme-banning #champion-list button:not(:disabled):hover::before,
 .theme-banning #champion-list button.selected:not(:disabled)::before {
@@ -708,7 +714,9 @@ a {
 }
 .theme-overriding #champion-list button:not(:disabled) {
   border-color: var(--clrGold4);
-  box-shadow: 0 0 0 0.1rem var(--clrHextechBlack), 0 0 0.7rem 0.1rem oklch(from var(--clrGold4) l c h / 85.1%);
+  box-shadow:
+    0 0 0 0.1rem var(--clrHextechBlack),
+    0 0 0.7rem 0.1rem oklch(from var(--clrGold4) l c h / 85.1%);
 }
 .theme-overriding #champion-list button:not(:disabled):hover::before,
 .theme-overriding #champion-list button.selected:not(:disabled)::before {
@@ -795,7 +803,9 @@ a {
   text-transform: uppercase;
   text-align: center;
   background: linear-gradient(to bottom, var(--clrBlue3), var(--clrBlue4));
-  transition: color 0.2s ease, background 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease;
   outline: none;
   &:disabled {
     filter: grayscale(1) brightness(0.5);
@@ -1115,18 +1125,21 @@ a {
     --sitePadding: 0.8rem;
   }
   body::before {
-    background: radial-gradient(ellipse 0 0 at center top, oklch(from var(--clrRed4) l c h / 0.5), transparent),
+    background:
+      radial-gradient(ellipse 0 0 at center top, oklch(from var(--clrRed4) l c h / 0.5), transparent),
       radial-gradient(ellipse 40dvw 100dvh at left center, oklch(from var(--clrRed4) l c h / 0.5), transparent),
       radial-gradient(ellipse 40dvw 100dvh at right center, oklch(from var(--clrRed4) l c h / 0.5), transparent);
   }
   body::after {
-    background: radial-gradient(ellipse 80dvw 30rem at center top, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
+    background:
+      radial-gradient(ellipse 80dvw 30rem at center top, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
       radial-gradient(ellipse 40dvw 100dvh at left center, oklch(from var(--clrBlue3) l c h / 0.2), transparent),
       radial-gradient(ellipse 40dvw 100dvh at right center, oklch(from var(--clrBlue3) l c h / 0.2), transparent);
   }
   body:has(.theme-overriding)::before,
   body:has(.theme-overriding)::after {
-    background: radial-gradient(ellipse 80dvw 30rem at center top, oklch(from var(--clrGold4) l c h / 0.3), transparent),
+    background:
+      radial-gradient(ellipse 80dvw 30rem at center top, oklch(from var(--clrGold4) l c h / 0.3), transparent),
       radial-gradient(ellipse 40dvw 100dvh at left center, oklch(from var(--clrGold4) l c h / 0.2), transparent),
       radial-gradient(ellipse 40dvw 100dvh at right center, oklch(from var(--clrGold4) l c h / 0.2), transparent);
   }

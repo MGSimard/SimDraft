@@ -10,19 +10,23 @@ interface ChampionListProps {
 }
 
 export function ChampionList({ searchQuery, roleFilters }: ChampionListProps) {
-  const { cancelAnyOverride, isDraftComplete, isOverridingAny, selectChampion, selectedChampion, unavailableChampions } =
-    useDraftStore(
-      useShallow(
-      (state) => ({
-        cancelAnyOverride: state.cancelAnyOverride,
-        isDraftComplete: state.isDraftComplete,
-        isOverridingAny: state.isOverridingAny(),
-        selectChampion: state.selectChampion,
-        selectedChampion: state.selectedChampion,
-        unavailableChampions: state.getUnavailableChampions(),
-      })
-      )
-    );
+  const {
+    cancelAnyOverride,
+    isDraftComplete,
+    isOverridingAny,
+    selectChampion,
+    selectedChampion,
+    unavailableChampions,
+  } = useDraftStore(
+    useShallow((state) => ({
+      cancelAnyOverride: state.cancelAnyOverride,
+      isDraftComplete: state.isDraftComplete,
+      isOverridingAny: state.isOverridingAny(),
+      selectChampion: state.selectChampion,
+      selectedChampion: state.selectedChampion,
+      unavailableChampions: state.getUnavailableChampions(),
+    }))
+  );
 
   const roleFilterSet = useMemo(() => new Set(roleFilters), [roleFilters]);
 

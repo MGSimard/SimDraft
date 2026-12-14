@@ -8,39 +8,44 @@ on:
 permissions:
   contents: write
 
+# These workflows all commit to the same branch.
+concurrency:
+  group: update-assets-${{ github.ref }}
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   fetch-data:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Install jq
-        run: sudo apt-get update && sudo apt-get install -y jq
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
 
       - name: Fetch Datasets
         run: |
-          mkdir -p src/_datasets  # Create the datasets directory if it doesn't exist
-          set -e  # Exit immediately if a command exits with a non-zero status
+          mkdir -p src/datasets  # Create the datasets directory if it doesn't exist
 
           echo "Fetching versions..."
-          curl -fs "https://ddragon.leagueoflegends.com/api/versions.json" | jq '.' > src/_datasets/versions.json
-          patchVer=$(jq -r '.[0]' src/_datasets/versions.json)  # Extract the latest version
-          echo "patchVer=$patchVer" >> $GITHUB_ENV # Export patchVer for subsequent steps
-
-          if [ -z "$patchVer" ]; then
-            echo "ERROR: Failed to fetch DataDragon version."
-            exit 1
-          fi
+          curl -fsSL --retry 3 "https://ddragon.leagueoflegends.com/api/versions.json" | jq '.' > src/datasets/versions.json
+          patchVer=$(jq -er '.[0] | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' src/datasets/versions.json)
+          echo "patchVer=$patchVer" >> "$GITHUB_ENV"
 
           echo "Fetching champion dataset..."
-          curl -fs "https://ddragon.leagueoflegends.com/cdn/${patchVer}/data/en_US/champion.json" | jq '.' > src/_datasets/champion.json
+          curl -fsSL --retry 3 "https://ddragon.leagueoflegends.com/cdn/${patchVer}/data/en_US/champion.json" |
+            jq -e --arg patch "$patchVer" 'select(.version == $patch and (.data | length > 0))' > src/datasets/champion.json
 
       - name: Commit and Push Changes
         run: |
           git config --local user.name "GitHub Action"
           git config --local user.email "action@github.com"
-          git add src/_datasets/*.json  # Add all JSON files
-          git commit -m "GHA: Update datasets (v$patchVer)" || echo "No changes to commit"
-          git push
+          git add src/datasets/versions.json src/datasets/champion.json
+          if ! git diff --staged --quiet; then
+            git commit -m "GHA: Update datasets (v$patchVer)"
+            git push
+          fi

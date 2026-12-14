@@ -8,27 +8,42 @@ on:
 permissions:
   contents: write
 
+# These workflows all commit to the same branch.
+concurrency:
+  group: update-assets-${{ github.ref }}
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   fetch-icons:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
-
-      - name: Install wget
-        run: sudo apt-get update && sudo apt-get install -y wget
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
 
       - name: Fetch Champion Icons
         run: |
           mkdir -p public/assets/champions
           cd public/assets/champions
-          wget -r -np -nd -A png -N https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/
+          base_url="https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/"
+          # Only download icon files. The directory page also contains template links.
+          curl -fsSL --retry 3 "$base_url" |
+            grep -oP 'href="\K-?[0-9]+\.png(?=")' |
+            sed "s|^|$base_url|" > "$RUNNER_TEMP/icons.txt"
+          wget -N -i "$RUNNER_TEMP/icons.txt"
 
       - name: Commit and Push Changes
         run: |
           git config --local user.name "GitHub Action"
           git config --local user.email "action@github.com"
           git add public/assets/champions/*.png
-          git commit -m "GHA: Update champion icons" || echo "No changes to commit"
-          git push
+          if ! git diff --staged --quiet; then
+            git commit -m "GHA: Update champion icons"
+            git push
+          fi

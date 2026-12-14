@@ -55,8 +55,7 @@ function PageHome() {
     overridingPickData,
     registerPostLockCallback,
   } = useDraftStore(
-    useShallow(
-    (state) => ({
+    useShallow((state) => ({
       actionType: state.getCurrentActionType(),
       isDraftComplete: state.isDraftComplete,
       isOverridingAny: state.isOverridingAny(),
@@ -65,8 +64,7 @@ function PageHome() {
       overridingBanData: state.getOverridingBanData(),
       overridingPickData: state.getOverridingPickData(),
       registerPostLockCallback: state.registerPostLockCallback,
-    })
-    )
+    }))
   );
   const [search, setSearch] = useState("");
   const [activeRoleFilters, setActiveRoleFilters] = useState<Array<string>>([]);
@@ -87,22 +85,22 @@ function PageHome() {
   const mainThemeClass = isOverridingAny
     ? "theme-overriding"
     : actionType === ACTION_TYPE.PICK
-    ? "theme-picking"
-    : actionType === ACTION_TYPE.BAN
-    ? "theme-banning"
-    : "";
+      ? "theme-picking"
+      : actionType === ACTION_TYPE.BAN
+        ? "theme-banning"
+        : "";
 
   const actionText = isOverridingPick
     ? `OVERRIDE ${overridingPickData?.team === 0 ? "B" : "R"}${(overridingPickData?.pickIndex || 0) + 1}`
     : isOverridingBan
-    ? `OVERRIDE ${overridingBanData?.team === 0 ? "BLUE" : "RED"} BAN ${(overridingBanData?.banIndex || 0) + 1}`
-    : isDraftComplete
-    ? "DRAFT COMPLETE"
-    : actionType === ACTION_TYPE.BAN
-    ? "BAN A CHAMPION!"
-    : actionType === ACTION_TYPE.PICK
-    ? "PICK A CHAMPION!"
-    : "DRAFT COMPLETE";
+      ? `OVERRIDE ${overridingBanData?.team === 0 ? "BLUE" : "RED"} BAN ${(overridingBanData?.banIndex || 0) + 1}`
+      : isDraftComplete
+        ? "DRAFT COMPLETE"
+        : actionType === ACTION_TYPE.BAN
+          ? "BAN A CHAMPION!"
+          : actionType === ACTION_TYPE.PICK
+            ? "PICK A CHAMPION!"
+            : "DRAFT COMPLETE";
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
@@ -133,13 +131,9 @@ function PageHome() {
       <section id="center">
         <div id="header">
           <h2>{actionText}</h2>
-          {isOverridingAny && (
-            <p className="override-hint" role="status">
-              Select a champion, ESC to cancel.
-            </p>
-          )}
+          {isOverridingAny && <output className="override-hint">Select a champion, ESC to cancel.</output>}
         </div>
-        <div id="champion-controls" role="search" aria-label="Champion filters and search">
+        <search id="champion-controls" aria-label="Champion filters and search">
           <div id="role-filters">
             {ROLES.map((role) => {
               const IconComponent = ROLE_ICONS[role];
@@ -177,7 +171,7 @@ function PageHome() {
               </button>
             )}
           </div>
-        </div>
+        </search>
         <ScrollContainer ref={scrollContainerRef}>
           <ChampionList searchQuery={debouncedSearch} roleFilters={activeRoleFilters} />
         </ScrollContainer>

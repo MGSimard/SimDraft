@@ -40,10 +40,10 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
   const isBeingOverridden =
     isOverridingPick && overridingPickData?.team === team && overridingPickData?.pickIndex === pickIndex;
 
-  const champName = pick ? championByKey.get(pick)?.name ?? pick : null;
+  const champName = pick ? (championByKey.get(pick)?.name ?? pick) : null;
 
   const showSelectedChampion = (isPicking || isBeingOverridden) && selectedChampion;
-  const selectedChampionName = showSelectedChampion ? championByKey.get(selectedChampion)?.name ?? null : null;
+  const selectedChampionName = showSelectedChampion ? (championByKey.get(selectedChampion)?.name ?? null) : null;
 
   const handlePickClick = () => {
     if (pick) {
@@ -60,25 +60,28 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
   })();
 
   const isPendingAction = isPicking || isBanning || isBeingOverridden;
-  const [videoPhase, setVideoPhase] = useState<VideoPhase>("hidden");
-  const wasPendingRef = useRef(false);
-  const isPendingActionRef = useRef(isPendingAction);
-  const [activeTeamColor, setActiveTeamColor] = useState<string | null>(null);
   const teamColor = isBeingOverridden ? "gold" : team === 0 ? "blue" : "red";
+  const [videoPhase, setVideoPhase] = useState<VideoPhase>(isPendingAction ? "intro" : "hidden");
+  const [activeTeamColor, setActiveTeamColor] = useState(teamColor);
 
-  isPendingActionRef.current = isPendingAction;
+  // Keep the previous color through the outro, even after override mode ends.
+  const wasPending = videoPhase === "intro" || videoPhase === "idle";
+  if (isPendingAction !== wasPending) {
+    if (isPendingAction) setActiveTeamColor(teamColor);
+    setVideoPhase(isPendingAction ? "intro" : "outro");
+  }
 
   const displayImageSrc = showSelectedChampion
     ? `/assets/champions/${selectedChampion}.png`
     : pick
-    ? `/assets/champions/${pick}.png`
-    : "/assets/champions/-1.png";
+      ? `/assets/champions/${pick}.png`
+      : "/assets/champions/-1.png";
 
   const displayImageAlt = showSelectedChampion
-    ? selectedChampionName ?? selectedChampion
+    ? (selectedChampionName ?? selectedChampion)
     : pick
-    ? `Picked champion: ${champName}`
-    : "Empty pick slot";
+      ? `Picked champion: ${champName}`
+      : "Empty pick slot";
 
   const stopVideo = (video: HTMLVideoElement | null) => {
     if (!video) return;
@@ -93,22 +96,10 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
   };
 
   useEffect(() => {
-    if (isPendingAction && !wasPendingRef.current) {
-      setActiveTeamColor(teamColor);
-      setVideoPhase("intro");
-    }
-    if (wasPendingRef.current && !isPendingAction) {
-      setVideoPhase("outro");
-    }
-    wasPendingRef.current = isPendingAction;
-  }, [isPendingAction, teamColor]);
-
-  useEffect(() => {
     if (videoPhase === "hidden") {
       stopVideo(introVideoRef.current);
       stopVideo(idleVideoRef.current);
       stopVideo(outroVideoRef.current);
-      setActiveTeamColor(null);
       return;
     }
 
@@ -180,12 +171,9 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
             preload="auto"
             aria-hidden="true"
             onEnded={() => {
-              setVideoPhase(isPendingActionRef.current ? "idle" : "outro");
+              if (videoPhase === "intro") setVideoPhase("idle");
             }}>
-            <source
-              src={`/assets/animations/magic-action-${activeTeamColor || teamColor}-intro.webm`}
-              type="video/webm"
-            />
+            <source src={`/assets/animations/magic-action-${activeTeamColor}-intro.webm`} type="video/webm" />
           </video>
           <video
             ref={idleVideoRef}
@@ -195,10 +183,7 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
             loop={true}
             preload="auto"
             aria-hidden="true">
-            <source
-              src={`/assets/animations/magic-action-${activeTeamColor || teamColor}-idle.webm`}
-              type="video/webm"
-            />
+            <source src={`/assets/animations/magic-action-${activeTeamColor}-idle.webm`} type="video/webm" />
           </video>
           <video
             ref={outroVideoRef}
@@ -209,12 +194,9 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
             preload="auto"
             aria-hidden="true"
             onEnded={() => {
-              setVideoPhase("hidden");
+              if (videoPhase === "outro") setVideoPhase("hidden");
             }}>
-            <source
-              src={`/assets/animations/magic-action-${activeTeamColor || teamColor}-outro.webm`}
-              type="video/webm"
-            />
+            <source src={`/assets/animations/magic-action-${activeTeamColor}-outro.webm`} type="video/webm" />
           </video>
         </>
       )}

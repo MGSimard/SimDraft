@@ -27,5 +27,5 @@ export function DraftAnnouncer() {
 
   if (!announcement) return null;
 
-  return <div role="status" className="sr-only">{announcement}</div>;
+  return <output className="sr-only">{announcement}</output>;
 }

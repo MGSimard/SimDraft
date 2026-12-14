@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { IconDownload } from "@/components/Icons";
 import { useDraftStore } from "@/lib/store/draftStore";
 
+function parseDraftFile(contents: FileReader["result"]): unknown {
+  if (typeof contents !== "string") {
+    throw new Error("Imported draft must be a text-based JSON file.");
+  }
+  return JSON.parse(contents);
+}
+
 export function DropdownFile() {
   const [isExpanded, setIsExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -65,13 +72,7 @@ export function DropdownFile() {
       }
 
       try {
-        const rawContents = reader.result;
-        if (typeof rawContents !== "string") {
-          throw new Error("Imported draft must be a text-based JSON file.");
-        }
-
-        const jsonData: unknown = JSON.parse(rawContents);
-        importDraft(jsonData);
+        importDraft(parseDraftFile(reader.result));
         console.log("Draft imported successfully");
         alert("Draft imported successfully!");
       } catch (error) {
@@ -99,10 +100,9 @@ export function DropdownFile() {
     event.target.value = "";
   };
 
-  const menuItems = [
-    { label: "Import", action: handleImport },
-    { label: "Export", action: handleExport },
-  ];
+  const handleMenuBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
+    if (!containerRef.current?.contains(event.relatedTarget)) setIsExpanded(false);
+  };
 
   return (
     <div
@@ -117,31 +117,24 @@ export function DropdownFile() {
         aria-expanded={isExpanded}
         aria-controls="dropdown-menu"
         onFocus={() => setIsExpanded(true)}
-        onBlur={(e) => {
-          if (!containerRef.current?.contains(e.relatedTarget as Node)) {
-            setIsExpanded(false);
-          }
-        }}>
+        onBlur={handleMenuBlur}>
         <IconDownload aria-hidden="true" />
       </button>
       <div id="dropdown-menu" aria-labelledby="dropdown-trigger">
         <div>
-          {menuItems.map((item, index) => (
+          {(["Import", "Export"] as const).map((label) => (
             <button
-              key={index}
+              key={label}
               type="button"
               className="dropdown-item"
               tabIndex={isExpanded ? 0 : -1}
               onClick={() => {
-                item.action();
+                if (label === "Import") handleImport();
+                else handleExport();
                 setIsExpanded(false);
               }}
-              onBlur={(e) => {
-                if (!containerRef.current?.contains(e.relatedTarget as Node)) {
-                  setIsExpanded(false);
-                }
-              }}>
-              <span className="dropdown-label">{item.label}</span>
+              onBlur={handleMenuBlur}>
+              <span className="dropdown-label">{label}</span>
             </button>
           ))}
         </div>
