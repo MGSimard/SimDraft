@@ -5,20 +5,95 @@ import { initialState, useDraftStore } from "@/lib/store/draftStore";
 import { searchChampions } from "@/datasets/championPreprocessed";
 import { PickRow } from "./PickRow";
 import { DropdownFile } from "./DropdownFile";
+import { ChampionList } from "./ChampionList";
+import { ScrollContainer } from "./ScrollContainer";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   useDraftStore.setState(initialState);
 });
 
+it("updates champion selection and availability through a ban, override and undo", () => {
+  render(<ChampionList searchQuery="" roleFilters={[]} />);
+  const first = screen.getByLabelText("Select Aatrox") as HTMLButtonElement;
+  const second = screen.getByLabelText("Select Ahri") as HTMLButtonElement;
+  const store = useDraftStore.getState();
+
+  fireEvent.click(first);
+  expect(first.getAttribute("aria-label")).toBe("Selected Aatrox");
+  fireEvent.click(second);
+  expect(first.getAttribute("aria-label")).toBe("Select Aatrox");
+  expect(second.getAttribute("aria-label")).toBe("Selected Ahri");
+  act(() => store.lockIn());
+  expect(second.disabled).toBe(true);
+
+  const unavailable = store.getUnavailableChampions();
+  act(() => store.startBanOverride(0, 0));
+  expect(store.getUnavailableChampions()).toBe(unavailable);
+  expect(first.getAttribute("aria-label")).toBe("Select Aatrox (Override Mode)");
+  fireEvent.click(first);
+  expect(first.disabled).toBe(true);
+  expect(second.disabled).toBe(false);
+  act(() => store.undoStep());
+  expect(first.disabled).toBe(false);
+});
+
+it("keeps the active row without mounting hidden or reduced-motion video", () => {
+  const media = Object.assign(new EventTarget(), { matches: true });
+  const matchMedia = vi.fn<(query: string) => typeof media>(() => media);
+  vi.stubGlobal("matchMedia", matchMedia);
+  const { container } = render(<PickRow team={0} pickIndex={0} label="B1" />);
+  expect(matchMedia).toHaveBeenCalledWith("(max-width: 768px), (prefers-reduced-motion: reduce)");
+  expect(container.querySelector("video")).toBeNull();
+  expect(screen.getByText("Banning...")).toBeDefined();
+  for (const matches of [false, true]) {
+    media.matches = matches;
+    act(() => {
+      media.dispatchEvent(new Event("change"));
+    });
+    expect(container.querySelectorAll("video")).toHaveLength(matches ? 0 : 1);
+  }
+});
+
+it("updates the scrollbar on scroll and hides it when filtering removes overflow", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const { container, rerender } = render(<ScrollContainer>{null}</ScrollContainer>);
+  const viewport = container.querySelector("#champion-list")!;
+  const track = container.querySelector<HTMLElement>("#scrollbar-track")!;
+  Object.defineProperties(viewport, {
+    clientHeight: { value: 200 },
+    scrollHeight: { get: () => viewport.childElementCount * 600 },
+  });
+  rerender(
+    <ScrollContainer>
+      <button>Champion</button>
+    </ScrollContainer>
+  );
+  await waitFor(() => expect(track.hidden).toBe(false));
+  viewport.scrollTop = 200;
+  fireEvent.scroll(viewport);
+  await waitFor(() => expect(track.getAttribute("aria-valuenow")).toBe("50"));
+  rerender(<ScrollContainer>{null}</ScrollContainer>);
+  await waitFor(() => expect(track.hidden).toBe(true));
+});
+
 it("finds Locke and plays the active row's intro, idle and outro across draft steps", () => {
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   expect(searchChampions("locke")).toMatchObject([{ key: "805", name: "Locke" }]);
   const { container } = render(<PickRow team={0} pickIndex={0} label="B1" />);
   function activeVideo(phase: string) {
-    const video = container.querySelector("video.is-visible");
+    expect(container.querySelectorAll("video")).toHaveLength(1);
+    const video = container.querySelector("video");
+    expect(video?.autoplay).toBe(true);
+    expect(video?.loop).toBe(phase === "idle");
     expect(video?.querySelector("source")?.src).toContain(`blue-${phase}.webm`);
     return video!;
   }

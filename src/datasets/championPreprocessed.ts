@@ -1,8 +1,9 @@
-import championDataset from "@/datasets/champion.json";
+import championDataset from "virtual:champions";
 import playratesData from "@/datasets/playrates.json";
 
 export interface Champion {
   key: string;
+  icon: string;
   name: string;
   roles: Array<string>;
   normalizedName: string;
@@ -30,11 +31,10 @@ for (const [roleName, champions] of Object.entries(playratesData)) {
   }
 }
 
-export const championsMap: Array<Champion> = Object.values(championDataset.data)
+export const championsMap: Array<Champion> = championDataset
   .map((champInfo) => {
     const champion: Champion = {
-      key: champInfo.key,
-      name: champInfo.name,
+      ...champInfo,
       roles: championRolesByKey.get(champInfo.key) ?? [],
       normalizedName: normalizeChampionSearchTerm(champInfo.name),
     };

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { z } from "zod";
 import { TEAM, ACTION_TYPE, draftOrder } from "./constants";
 import { DraftSchema } from "./schemas";
-import type { ActionIndex, DraftState, DraftStore, FiveArray, StepDetails, Team, TeamIndex } from "./types";
+import type { ActionIndex, DraftState, DraftStore, StepDetails, Team, TeamIndex } from "./types";
 
 export const initialState: DraftState = {
   currentStepIndex: 0,
@@ -20,34 +20,30 @@ export const initialState: DraftState = {
   overridingBan: null,
 };
 
-let cachedUnavailableChampions: Set<string> | null = null;
-let cachedStateHash: string | null = null;
-let cachedStepDetails: { stepIndex: number; details: StepDetails | null } | null = null;
-
-// Helper function to clear all caches
-const clearCaches = () => {
-  cachedUnavailableChampions = null;
-  cachedStateHash = null;
-  cachedStepDetails = null;
-};
-
 const clearOverrides = () => ({
   overridingPick: null,
   overridingBan: null,
   selectedChampion: null,
 });
 
-const createBanArrayCopies = (originalBans: typeof initialState.bans) =>
-  [
-    [...originalBans[0]] as FiveArray<string | null>,
-    [...originalBans[1]] as FiveArray<string | null>,
-  ] as typeof originalBans;
+function updateSlot(slots: DraftState["picks"], team: TeamIndex, index: ActionIndex, value: string | null) {
+  const updated: DraftState["picks"] = [...slots];
+  updated[team] = [...slots[team]];
+  updated[team][index] = value;
+  return updated;
+}
 
-const createPickArrayCopies = (originalPicks: typeof initialState.picks) =>
-  [
-    [...originalPicks[0]] as FiveArray<string | null>,
-    [...originalPicks[1]] as FiveArray<string | null>,
-  ] as typeof originalPicks;
+function nextStepState(state: DraftState) {
+  const currentStepIndex = state.currentStepIndex + 1;
+  return { currentStepIndex, isDraftComplete: currentStepIndex >= draftOrder.length };
+}
+
+function updateStep(state: DraftState, step: StepDetails, value: string | null) {
+  const team = teamToIndex(step.team);
+  return step.type === ACTION_TYPE.BAN
+    ? { bans: updateSlot(state.bans, team, step.actionIndex, value) }
+    : { picks: updateSlot(state.picks, team, step.actionIndex, value) };
+}
 
 const teamToIndex = (team: Team): TeamIndex => (team === TEAM.BLUE ? 0 : 1);
 
@@ -58,6 +54,13 @@ const filterNonNullChampions = (champion: string | null): champion is string => 
 type PostLockCallback = () => void;
 
 export const useDraftStore = create<DraftStore>()((set, get) => {
+  let availabilityCache:
+    | {
+        bans: DraftState["bans"];
+        picks: DraftState["picks"];
+        unavailable: Set<string>;
+      }
+    | undefined;
   let postLockCallbacks: Array<PostLockCallback> = [];
   return {
     ...initialState,
@@ -78,130 +81,60 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
         get().completeBanOverride(championKey);
         return;
       }
-      if (state.isDraftComplete || !state.isChampionAvailable(championKey)) {
+      if (state.selectedChampion === championKey || !state.isChampionAvailable(championKey)) {
         return;
       }
       set({ selectedChampion: championKey });
     },
 
     lockIn: () => {
-      let wasSuccessfulLock = false;
-
-      set((state) => {
-        if (state.isDraftComplete || !state.selectedChampion) {
-          return state;
-        }
-
-        const currentStep = draftOrder[state.currentStepIndex] ?? null;
-        if (!currentStep) {
-          return state;
-        }
-
-        const teamIndex = teamToIndex(currentStep.team);
-        wasSuccessfulLock = true;
-
-        if (currentStep.type === ACTION_TYPE.BAN) {
-          const newBans = createBanArrayCopies(state.bans);
-          newBans[teamIndex][currentStep.actionIndex] = state.selectedChampion;
-          return {
-            ...state,
-            bans: newBans,
-            selectedChampion: null,
-          };
-        }
-
-        const newPicks = createPickArrayCopies(state.picks);
-        newPicks[teamIndex][currentStep.actionIndex] = state.selectedChampion;
-        return {
-          ...state,
-          picks: newPicks,
-          selectedChampion: null,
-        };
+      const state = get();
+      const step = state.getCurrentStepDetails();
+      if (!step || !state.selectedChampion) return;
+      const next = nextStepState(state);
+      set({
+        ...updateStep(state, step, state.selectedChampion),
+        selectedChampion: null,
+        ...next,
       });
 
-      if (wasSuccessfulLock) {
-        get().nextStep();
-        const newState = get();
-        if (!newState.isDraftComplete) {
-          requestAnimationFrame(() => {
-            postLockCallbacks.forEach((callback) => {
-              try {
-                callback();
-              } catch (error) {
-                console.error("Error in post-lock callback:", error);
-              }
-            });
+      if (!next.isDraftComplete && postLockCallbacks.length) {
+        requestAnimationFrame(() => {
+          postLockCallbacks.forEach((callback) => {
+            try {
+              callback();
+            } catch (error) {
+              console.error("Error in post-lock callback:", error);
+            }
           });
-        }
+        });
       }
     },
 
     nextStep: () => {
-      set((state) => {
-        if (state.isDraftComplete) return state;
-        const newStepIndex = state.currentStepIndex + 1;
-        const isDraftComplete = newStepIndex >= draftOrder.length;
-        clearCaches();
-        return {
-          ...state,
-          currentStepIndex: newStepIndex,
-          isDraftComplete,
-        };
-      });
+      set((state) => (state.isDraftComplete ? state : nextStepState(state)));
     },
 
     undoStep: () => {
-      set((state) => {
-        if (state.currentStepIndex <= 0) return state;
-        const previousStepIndex = state.currentStepIndex - 1;
-        const previousStep = draftOrder[previousStepIndex];
-        if (!previousStep) return state;
-        const teamIndex = teamToIndex(previousStep.team);
-        if (previousStep.type === ACTION_TYPE.BAN) {
-          const newBans = createBanArrayCopies(state.bans);
-          newBans[teamIndex][previousStep.actionIndex] = null;
-          clearCaches();
-          return {
-            ...state,
-            bans: newBans,
-            currentStepIndex: previousStepIndex,
-            isDraftComplete: false,
-            ...clearOverrides(),
-          };
-        } else {
-          const newPicks = createPickArrayCopies(state.picks);
-          newPicks[teamIndex][previousStep.actionIndex] = null;
-          clearCaches();
-          return {
-            ...state,
-            picks: newPicks,
-            currentStepIndex: previousStepIndex,
-            isDraftComplete: false,
-            ...clearOverrides(),
-          };
-        }
+      const state = get();
+      const currentStepIndex = state.currentStepIndex - 1;
+      const step = draftOrder[currentStepIndex];
+      if (!step) return;
+      set({
+        ...updateStep(state, step, null),
+        currentStepIndex,
+        isDraftComplete: false,
+        ...clearOverrides(),
       });
     },
 
     reset: () => {
-      clearCaches();
       set(initialState);
     },
 
     getCurrentStepDetails: () => {
       const state = get();
-      if (cachedStepDetails && cachedStepDetails.stepIndex === state.currentStepIndex) {
-        return cachedStepDetails.details;
-      }
-      let details = null;
-      if (!state.isDraftComplete && state.currentStepIndex < draftOrder.length) {
-        details = draftOrder[state.currentStepIndex] || null;
-      }
-      cachedStepDetails = {
-        stepIndex: state.currentStepIndex,
-        details,
-      };
-      return details;
+      return state.isDraftComplete ? null : (draftOrder[state.currentStepIndex] ?? null);
     },
 
     getAllBannedChampions: () => {
@@ -216,19 +149,13 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
 
     getUnavailableChampions: () => {
       const state = get();
-      const currentStateHash = JSON.stringify({
-        bans: state.bans,
-        picks: state.picks,
-        isDraftComplete: state.isDraftComplete,
-        overridingPick: state.overridingPick,
-        overridingBan: state.overridingBan,
-      });
-      if (cachedStateHash === currentStateHash && cachedUnavailableChampions) {
-        return cachedUnavailableChampions;
+      const { bans, picks } = state;
+      // Draft edits replace the affected array, while selection and override mode leave both intact.
+      if (availabilityCache?.bans === bans && availabilityCache.picks === picks) {
+        return availabilityCache.unavailable;
       }
       const unavailable = new Set([...state.getAllBannedChampions(), ...state.getAllPickedChampions()]);
-      cachedUnavailableChampions = unavailable;
-      cachedStateHash = currentStateHash;
+      availabilityCache = { bans, picks, unavailable };
       return unavailable;
     },
 
@@ -325,11 +252,8 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
         if (!canOverride) {
           return state;
         }
-        const newPicks = createPickArrayCopies(state.picks);
-        newPicks[team][pickIndex] = championKey;
-        clearCaches();
+        const newPicks = updateSlot(state.picks, team, pickIndex, championKey);
         return {
-          ...state,
           picks: newPicks,
           overridingPick: null,
           selectedChampion: null,
@@ -387,11 +311,8 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
         if (!canOverride) {
           return state;
         }
-        const newBans = createBanArrayCopies(state.bans);
-        newBans[team][banIndex] = championKey;
-        clearCaches();
+        const newBans = updateSlot(state.bans, team, banIndex, championKey);
         return {
-          ...state,
           bans: newBans,
           overridingBan: null,
           selectedChampion: null,
@@ -434,7 +355,6 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
     importDraft: (data: unknown) => {
       try {
         const validatedData = DraftSchema.parse(data);
-        clearCaches();
         set({
           currentStepIndex: validatedData.currentStepIndex,
           isDraftComplete: validatedData.isDraftComplete,
@@ -453,13 +373,11 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
 
     swapPicks: (team1: TeamIndex, pickIndex1: ActionIndex, team2: TeamIndex, pickIndex2: ActionIndex) => {
       set((state) => {
-        const newPicks = createPickArrayCopies(state.picks);
+        const newPicks: DraftState["picks"] = [[...state.picks[0]], [...state.picks[1]]];
         const temp = newPicks[team1][pickIndex1];
         newPicks[team1][pickIndex1] = newPicks[team2][pickIndex2];
         newPicks[team2][pickIndex2] = temp;
-        clearCaches();
         return {
-          ...state,
           picks: newPicks,
           ...clearOverrides(),
         };
@@ -468,13 +386,11 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
 
     swapBans: (team1: TeamIndex, banIndex1: ActionIndex, team2: TeamIndex, banIndex2: ActionIndex) => {
       set((state) => {
-        const newBans = createBanArrayCopies(state.bans);
+        const newBans: DraftState["bans"] = [[...state.bans[0]], [...state.bans[1]]];
         const temp = newBans[team1][banIndex1];
         newBans[team1][banIndex1] = newBans[team2][banIndex2];
         newBans[team2][banIndex2] = temp;
-        clearCaches();
         return {
-          ...state,
           bans: newBans,
           ...clearOverrides(),
         };
@@ -489,8 +405,8 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
       direction: "ban-to-pick" | "pick-to-ban"
     ) => {
       set((state) => {
-        const newBans = createBanArrayCopies(state.bans);
-        const newPicks = createPickArrayCopies(state.picks);
+        const newBans: DraftState["bans"] = [[...state.bans[0]], [...state.bans[1]]];
+        const newPicks: DraftState["picks"] = [[...state.picks[0]], [...state.picks[1]]];
         if (direction === "ban-to-pick") {
           const temp = newBans[team1][index1];
           newBans[team1][index1] = newPicks[team2][index2];
@@ -500,9 +416,7 @@ export const useDraftStore = create<DraftStore>()((set, get) => {
           newPicks[team1][index1] = newBans[team2][index2];
           newBans[team2][index2] = temp;
         }
-        clearCaches();
         return {
-          ...state,
           bans: newBans,
           picks: newPicks,
           ...clearOverrides(),

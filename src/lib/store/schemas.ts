@@ -1,4 +1,4 @@
-import championDataset from "@/datasets/champion.json";
+import { championByKey } from "@/datasets/championPreprocessed";
 import { z } from "zod";
 import { TEAM, ACTION_TYPE, draftOrder } from "./constants";
 
@@ -9,8 +9,6 @@ const FiveArraySchema = z.tuple([
   z.string().nullable(),
   z.string().nullable(),
 ]);
-
-const validChampionKeys = new Set(Object.values(championDataset.data).map((champion) => champion.key));
 
 const DraftSchemaBase = z.object({
   version: z.string(),
@@ -67,7 +65,7 @@ export const DraftSchema = DraftSchemaBase.superRefine((draft, ctx) => {
 
         const path = getSlotPath(type, teamIndex as 0 | 1, actionIndex);
 
-        if (!validChampionKeys.has(championKey)) {
+        if (!championByKey.has(championKey)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path,

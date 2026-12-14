@@ -47,6 +47,41 @@ function buildDraft({
   };
 }
 
+it("publishes each lock atomically through every phase and supports undo back to the start", () => {
+  useDraftStore.setState(initialState);
+  const store = useDraftStore.getState();
+  let notifications = 0;
+  const unsubscribe = useDraftStore.subscribe(() => notifications++);
+  try {
+    for (const [index, step] of draftOrder.entries()) {
+      const key = availableChampionKeys[index]!;
+      expect(store.getCurrentStepDetails()).toEqual(step);
+      store.selectChampion(key);
+      store.selectChampion(key);
+      const before = useDraftStore.getState();
+      store.lockIn();
+      const after = useDraftStore.getState();
+      const slots = step.type === ACTION_TYPE.BAN ? "bans" : "picks";
+      const team = step.team === TEAM.BLUE ? 0 : 1;
+      expect(after[slots][team][step.actionIndex]).toBe(key);
+      expect(after[slots][1 - team]).toBe(before[slots][1 - team]);
+      expect(after.currentStepIndex).toBe(index + 1);
+      expect(after.getUnavailableChampions().size).toBe(index + 1);
+      expect(notifications).toBe(2 * (index + 1));
+    }
+    expect(useDraftStore.getState().isDraftComplete).toBe(true);
+    expect(store.getCurrentStepDetails()).toBeNull();
+    for (const step of draftOrder.toReversed()) {
+      store.undoStep();
+      expect(store.getCurrentStepDetails()).toEqual(step);
+    }
+    expect(useDraftStore.getState()).toMatchObject(initialState);
+  } finally {
+    unsubscribe();
+    store.reset();
+  }
+});
+
 describe("draftStore import validation", () => {
   beforeEach(() => {
     useDraftStore.setState(initialState);

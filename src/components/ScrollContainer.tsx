@@ -1,57 +1,7 @@
-import {
-  useRef,
-  useEffect,
-  useState,
-  useCallback,
-  useMemo,
-  useImperativeHandle,
-  forwardRef,
-  useLayoutEffect,
-} from "react";
-
-function debounce<T extends (...args: Array<unknown>) => void>(
-  func: T,
-  delay: number
-): (...args: Parameters<T>) => void {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  return (...args: Parameters<T>) => {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-    timeoutId = setTimeout(() => {
-      func(...args);
-      timeoutId = undefined;
-    }, delay);
-  };
-}
-
-function getDeviceType(): "touch" | "pointer" | "mouse" {
-  const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-  const hasFinePointer = window.matchMedia("(pointer: fine)").matches;
-  const hasTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-  if (hasCoarsePointer && hasTouch) {
-    return "touch";
-  } else if (hasFinePointer) {
-    return "pointer";
-  } else {
-    return "mouse";
-  }
-}
+import { useRef, useLayoutEffect, useCallback, useImperativeHandle, forwardRef } from "react";
 
 interface ScrollContainerProps {
   children: React.ReactNode;
-}
-
-interface ExtendedCSSProperties extends React.CSSProperties {
-  WebkitOverflowScrolling?: "auto" | "touch";
-}
-
-interface ScrollState {
-  thumbHeight: number;
-  thumbTop: number;
-  scrollRatio: number;
-  showScrollbar: boolean;
-  isScrolling: boolean;
 }
 
 export interface ScrollContainerRef {
@@ -60,109 +10,57 @@ export interface ScrollContainerRef {
 }
 
 export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerProps>(({ children }, ref) => {
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [scrollState, setScrollState] = useState<ScrollState>({
-    thumbHeight: 0,
-    thumbTop: 0,
-    scrollRatio: 0,
-    showScrollbar: false,
-    isScrolling: false,
-  });
-
-  const [clientDeviceType] = useState(() => getDeviceType());
-
-  const styles = useMemo(
-    () => ({
-      viewport: {
-        overflowY: clientDeviceType === "touch" ? "auto" : "hidden",
-        WebkitOverflowScrolling: clientDeviceType === "touch" ? "touch" : undefined,
-      } as ExtendedCSSProperties,
-      thumb: {
-        height: `${scrollState.thumbHeight}px`,
-        transform: `translateY(${scrollState.thumbTop}px)`,
-      },
-    }),
-    [clientDeviceType, scrollState.thumbHeight, scrollState.thumbTop]
-  );
-
-  const handleScrollStart = useCallback(() => {
-    if (clientDeviceType === "touch") {
-      setScrollState((prev) => ({ ...prev, isScrolling: true, showScrollbar: true }));
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-      scrollTimeoutRef.current = setTimeout(() => {
-        setScrollState((prev) => ({ ...prev, isScrolling: false, showScrollbar: false }));
-      }, 1000);
-    }
-  }, [clientDeviceType]);
-
-  const updateThumb = useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = viewport;
-    if (scrollHeight <= clientHeight) {
-      setScrollState((prev) => ({ ...prev, showScrollbar: false }));
-      return;
-    }
-
-    const ratio = clientHeight / scrollHeight;
-    const height = Math.max(clientHeight * ratio, 32);
-    const newThumbTop = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - height) || 0;
-    const newScrollRatio = scrollTop / (scrollHeight - clientHeight) || 0;
-
-    setScrollState((prev) => ({
-      ...prev,
-      thumbHeight: height,
-      thumbTop: newThumbTop,
-      scrollRatio: newScrollRatio,
-      showScrollbar: clientDeviceType !== "touch" ? true : prev.showScrollbar,
-    }));
-  }, [clientDeviceType]);
 
   useLayoutEffect(() => {
-    updateThumb();
-  }, [updateThumb]);
-
-  useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
-    const handleScroll = () => {
-      updateThumb();
-      handleScrollStart();
-    };
-    const debouncedUpdateThumb = debounce(updateThumb, 150);
-    viewport.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", debouncedUpdateThumb);
-    const resizeObserver = new ResizeObserver(updateThumb);
-    resizeObserver.observe(viewport);
-    const mutationObserver = new MutationObserver(debouncedUpdateThumb);
-    mutationObserver.observe(viewport, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-    });
-    return () => {
-      viewport.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", debouncedUpdateThumb);
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-      resizeObserver.disconnect();
-      mutationObserver.disconnect();
-    };
-  }, [updateThumb, handleScrollStart]);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
+    const track = trackRef.current;
     const thumb = thumbRef.current;
-    if (!viewport || !thumb) return;
+    if (!viewport || !track || !thumb) return;
+
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+    let maxScroll = 0;
+    let maxThumbMove = 0;
+
+    // Only resize and filtering change the scroll range. Scrolling just moves the thumb.
+    const positionThumb = () => {
+      frame = 0;
+      const ratio = maxScroll > 0 ? Math.max(0, Math.min(1, viewport.scrollTop / maxScroll)) : 0;
+      thumb.style.transform = `translateY(${ratio * maxThumbMove}px)`;
+      track.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+    };
+    const measure = () => {
+      const { clientHeight, scrollHeight } = viewport;
+      maxScroll = scrollHeight - clientHeight;
+      track.hidden = maxScroll <= 0 || (touch && !hideTimer);
+      if (maxScroll <= 0) return;
+      const height = Math.min(clientHeight, Math.max(clientHeight ** 2 / scrollHeight, 40));
+      maxThumbMove = clientHeight - height;
+      thumb.style.height = `${height}px`;
+      cancelAnimationFrame(frame);
+      positionThumb();
+    };
+    const handleScroll = () => {
+      if (touch && maxScroll > 0) {
+        track.hidden = false;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          hideTimer = undefined;
+          track.hidden = true;
+        }, 1000);
+      }
+      if (!frame) frame = requestAnimationFrame(positionThumb);
+    };
+    measure();
+    viewport.addEventListener("scroll", handleScroll, { passive: true });
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(viewport);
+    const mutationObserver = new MutationObserver(measure);
+    mutationObserver.observe(viewport, { childList: true });
 
     let isDragging = false;
     let initialOffset = 0;
@@ -184,10 +82,6 @@ export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerPro
       if (!isDragging) return;
       e.preventDefault();
       e.stopPropagation();
-      const { scrollHeight, clientHeight } = viewport;
-      const maxScroll = scrollHeight - clientHeight;
-      const maxThumbMove = clientHeight - scrollState.thumbHeight;
-      const track = thumb.parentElement as HTMLElement;
       const trackRect = track.getBoundingClientRect();
       let newThumbTop = e.clientY - trackRect.top - initialOffset;
       newThumbTop = Math.max(0, Math.min(newThumbTop, maxThumbMove));
@@ -203,50 +97,38 @@ export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerPro
       document.removeEventListener("pointerup", handlePointerUp, pointerEventOptions);
       document.removeEventListener("pointercancel", handlePointerUp, pointerEventOptions);
     };
-    const handleWheel = (e: WheelEvent) => {
-      if (clientDeviceType === "touch") return;
-
-      if (e.ctrlKey || e.metaKey) {
-        return;
-      }
-
-      e.preventDefault();
-      viewport.scrollTop += e.deltaY;
-      handleScrollStart();
-    };
     thumb.addEventListener("pointerdown", handlePointerDown);
-    if (clientDeviceType !== "touch") {
-      viewport.addEventListener("wheel", handleWheel);
-    }
     return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(hideTimer);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      viewport.removeEventListener("scroll", handleScroll);
       thumb.removeEventListener("pointerdown", handlePointerDown);
-      viewport.removeEventListener("wheel", handleWheel);
       document.removeEventListener("pointermove", handlePointerMove, pointerEventOptions);
       document.removeEventListener("pointerup", handlePointerUp, pointerEventOptions);
       document.removeEventListener("pointercancel", handlePointerUp, pointerEventOptions);
     };
-  }, [scrollState.thumbHeight, clientDeviceType, handleScrollStart]);
+  }, []);
 
-  const handleTrackClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.target === thumbRef.current) return;
-      const viewport = viewportRef.current;
-      if (!viewport) return;
-      const track = e.currentTarget;
-      const trackRect = track.getBoundingClientRect();
-      const clickY = e.clientY - trackRect.top;
-      const thumbCenter = scrollState.thumbHeight / 2;
-      const maxThumbMove = trackRect.height - scrollState.thumbHeight;
-      let newThumbTop = clickY - thumbCenter;
-      newThumbTop = Math.max(0, Math.min(newThumbTop, maxThumbMove));
-      const { scrollHeight, clientHeight } = viewport;
-      const maxScroll = scrollHeight - clientHeight;
-      const scrollRatio = maxThumbMove > 0 ? newThumbTop / maxThumbMove : 0;
-      const newScrollTop = scrollRatio * maxScroll;
-      viewport.scrollTop = newScrollTop;
-    },
-    [scrollState.thumbHeight]
-  );
+  const handleTrackClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target === thumbRef.current) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const track = e.currentTarget;
+    const trackRect = track.getBoundingClientRect();
+    const clickY = e.clientY - trackRect.top;
+    const thumbHeight = thumbRef.current?.offsetHeight ?? 0;
+    const thumbCenter = thumbHeight / 2;
+    const maxThumbMove = trackRect.height - thumbHeight;
+    let newThumbTop = clickY - thumbCenter;
+    newThumbTop = Math.max(0, Math.min(newThumbTop, maxThumbMove));
+    const { scrollHeight, clientHeight } = viewport;
+    const maxScroll = scrollHeight - clientHeight;
+    const scrollRatio = maxThumbMove > 0 ? newThumbTop / maxThumbMove : 0;
+    const newScrollTop = scrollRatio * maxScroll;
+    viewport.scrollTop = newScrollTop;
+  }, []);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     const viewport = viewportRef.current;
@@ -290,11 +172,6 @@ export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerPro
     }
   }, []);
 
-  const shouldShowScrollbar =
-    scrollState.showScrollbar &&
-    scrollState.thumbHeight > 0 &&
-    (clientDeviceType !== "touch" || scrollState.isScrolling);
-
   const scrollToTop = useCallback(() => {
     const viewport = viewportRef.current;
     if (viewport) {
@@ -322,36 +199,25 @@ export const ScrollContainer = forwardRef<ScrollContainerRef, ScrollContainerPro
   );
 
   return (
-    <div
-      ref={wrapperRef}
-      className={clientDeviceType === "touch" ? "scrollbarTrackTouch" : undefined}
-      id="scrollbar-container">
-      <div id="champion-list" ref={viewportRef} style={styles.viewport}>
+    <div id="scrollbar-container">
+      <div id="champion-list" ref={viewportRef}>
         {children}
       </div>
-      {shouldShowScrollbar && (
-        <div
-          id="scrollbar-track"
-          className={clientDeviceType === "touch" ? "scrollbarTrackTouch" : undefined}
-          onClick={handleTrackClick}
-          role="scrollbar"
-          aria-controls="champion-list"
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(scrollState.scrollRatio * 100)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Champion list scrollbar"
-          tabIndex={0}
-          onKeyDown={handleKeyDown}>
-          <div
-            id="scrollbar-thumb"
-            ref={thumbRef}
-            tabIndex={-1}
-            className={clientDeviceType === "touch" ? "thumbTouch" : undefined}
-            style={styles.thumb}
-          />
-        </div>
-      )}
+      <div
+        id="scrollbar-track"
+        ref={trackRef}
+        onClick={handleTrackClick}
+        role="scrollbar"
+        aria-controls="champion-list"
+        aria-orientation="vertical"
+        aria-valuenow={0}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Champion list scrollbar"
+        tabIndex={0}
+        onKeyDown={handleKeyDown}>
+        <div id="scrollbar-thumb" ref={thumbRef} />
+      </div>
     </div>
   );
 });

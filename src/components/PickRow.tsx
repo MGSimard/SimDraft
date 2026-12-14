@@ -2,7 +2,7 @@ import { useDraftStore } from "@/lib/store/draftStore";
 import { ACTION_TYPE, TEAM } from "@/lib/store/constants";
 import type { TeamIndex, ActionIndex, PickLabel } from "@/lib/store/types";
 import { championByKey } from "@/datasets/championPreprocessed";
-import { useRef, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { clsx } from "clsx";
 
 interface PickRowProps {
@@ -13,41 +13,42 @@ interface PickRowProps {
 
 type VideoPhase = "hidden" | "intro" | "idle" | "outro";
 
+function useVideosEnabled() {
+  const [media] = useState(() => window.matchMedia?.("(max-width: 768px), (prefers-reduced-motion: reduce)"));
+  const [enabled, setEnabled] = useState(!media?.matches);
+  useEffect(() => {
+    if (!media) return;
+    const update = () => setEnabled(!media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [media]);
+  return enabled;
+}
+
 export function PickRow({ team, pickIndex, label }: PickRowProps) {
-  const stepDetails = useDraftStore((state) => state.getCurrentStepDetails());
-  const selectedChampion = useDraftStore((state) => state.selectedChampion);
-  const picks = useDraftStore((state) => state.picks);
-  const startPickOverride = useDraftStore((state) => state.startPickOverride);
-  const isOverridingPick = useDraftStore((state) => state.isOverridingPick());
-  const overridingPickData = useDraftStore((state) => state.getOverridingPickData());
-  const isOverridingAny = useDraftStore((state) => state.isOverridingAny());
-  const introVideoRef = useRef<HTMLVideoElement>(null);
-  const idleVideoRef = useRef<HTMLVideoElement>(null);
-  const outroVideoRef = useRef<HTMLVideoElement>(null);
   const teamName = team === 0 ? TEAM.BLUE : TEAM.RED;
   const teamDisplayName = team === 0 ? "Blue team" : "Red team";
-  const pick = picks[team][pickIndex];
-
-  const isPicking =
-    !isOverridingAny &&
-    stepDetails?.type === ACTION_TYPE.PICK &&
-    stepDetails?.actionIndex === pickIndex &&
-    stepDetails?.team === teamName;
-
-  const isBanning =
-    !isOverridingAny && stepDetails?.type === ACTION_TYPE.BAN && stepDetails?.team === teamName && pickIndex === 0;
-
-  const isBeingOverridden =
-    isOverridingPick && overridingPickData?.team === team && overridingPickData?.pickIndex === pickIndex;
-
+  const pick = useDraftStore((state) => state.picks[team][pickIndex]);
+  const action = useDraftStore((state) => {
+    if (state.overridingPick?.team === team && state.overridingPick.pickIndex === pickIndex) return "override";
+    if (state.isOverridingAny()) return null;
+    const step = state.getCurrentStepDetails();
+    if (step?.team !== teamName) return null;
+    if (step.type === ACTION_TYPE.BAN) return pickIndex === 0 ? "ban" : null;
+    return step.actionIndex === pickIndex ? "pick" : null;
+  });
+  const isPicking = action === "pick";
+  const isBanning = action === "ban";
+  const isBeingOverridden = action === "override";
+  const selectedChampion = useDraftStore((state) => (isPicking || isBeingOverridden ? state.selectedChampion : null));
   const champName = pick ? (championByKey.get(pick)?.name ?? pick) : null;
 
-  const showSelectedChampion = (isPicking || isBeingOverridden) && selectedChampion;
+  const showSelectedChampion = selectedChampion !== null;
   const selectedChampionName = showSelectedChampion ? (championByKey.get(selectedChampion)?.name ?? null) : null;
 
   const handlePickClick = () => {
     if (pick) {
-      startPickOverride(team, pickIndex);
+      useDraftStore.getState().startPickOverride(team, pickIndex);
     }
   };
 
@@ -61,66 +62,27 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
 
   const isPendingAction = isPicking || isBanning || isBeingOverridden;
   const teamColor = isBeingOverridden ? "gold" : team === 0 ? "blue" : "red";
-  const [videoPhase, setVideoPhase] = useState<VideoPhase>(isPendingAction ? "intro" : "hidden");
+  const animate = useVideosEnabled();
+  const pendingVideo = animate && isPendingAction;
+  const [videoPhase, setVideoPhase] = useState<VideoPhase>(pendingVideo ? "intro" : "hidden");
   const [activeTeamColor, setActiveTeamColor] = useState(teamColor);
 
   // Keep the previous color through the outro, even after override mode ends.
   const wasPending = videoPhase === "intro" || videoPhase === "idle";
-  if (isPendingAction !== wasPending) {
-    if (isPendingAction) setActiveTeamColor(teamColor);
-    setVideoPhase(isPendingAction ? "intro" : "outro");
+  if (!animate && videoPhase !== "hidden") {
+    setVideoPhase("hidden");
+  } else if (pendingVideo !== wasPending || (pendingVideo && teamColor !== activeTeamColor)) {
+    if (pendingVideo) setActiveTeamColor(teamColor);
+    setVideoPhase(pendingVideo ? "intro" : "outro");
   }
 
-  const displayImageSrc = showSelectedChampion
-    ? `/assets/champions/${selectedChampion}.png`
-    : pick
-      ? `/assets/champions/${pick}.png`
-      : "/assets/champions/-1.png";
-
+  const imageKey = selectedChampion ?? pick;
+  const displayImageSrc = (imageKey && championByKey.get(imageKey)?.icon) || "/assets/champions/-1.png";
   const displayImageAlt = showSelectedChampion
     ? (selectedChampionName ?? selectedChampion)
     : pick
       ? `Picked champion: ${champName}`
       : "Empty pick slot";
-
-  const stopVideo = (video: HTMLVideoElement | null) => {
-    if (!video) return;
-    video.pause();
-    video.currentTime = 0;
-  };
-
-  const playVideo = (video: HTMLVideoElement | null) => {
-    if (!video) return;
-    video.currentTime = 0;
-    video.play().catch(() => console.warn("Video play failed"));
-  };
-
-  useEffect(() => {
-    if (videoPhase === "hidden") {
-      stopVideo(introVideoRef.current);
-      stopVideo(idleVideoRef.current);
-      stopVideo(outroVideoRef.current);
-      return;
-    }
-
-    if (videoPhase === "intro") {
-      stopVideo(idleVideoRef.current);
-      stopVideo(outroVideoRef.current);
-      playVideo(introVideoRef.current);
-      return;
-    }
-
-    if (videoPhase === "idle") {
-      stopVideo(introVideoRef.current);
-      stopVideo(outroVideoRef.current);
-      playVideo(idleVideoRef.current);
-      return;
-    }
-
-    stopVideo(introVideoRef.current);
-    stopVideo(idleVideoRef.current);
-    playVideo(outroVideoRef.current);
-  }, [videoPhase]);
 
   const renderContent = () => (
     <>
@@ -161,44 +123,20 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
         isBeingOverridden && "overriding"
       )}>
       {videoPhase !== "hidden" && (
-        <>
-          <video
-            ref={introVideoRef}
-            className={clsx("pick-row-video", videoPhase === "intro" && "is-visible")}
-            muted={true}
-            playsInline={true}
-            loop={false}
-            preload="auto"
-            aria-hidden="true"
-            onEnded={() => {
-              if (videoPhase === "intro") setVideoPhase("idle");
-            }}>
-            <source src={`/assets/animations/magic-action-${activeTeamColor}-intro.webm`} type="video/webm" />
-          </video>
-          <video
-            ref={idleVideoRef}
-            className={clsx("pick-row-video", videoPhase === "idle" && "is-visible")}
-            muted={true}
-            playsInline={true}
-            loop={true}
-            preload="auto"
-            aria-hidden="true">
-            <source src={`/assets/animations/magic-action-${activeTeamColor}-idle.webm`} type="video/webm" />
-          </video>
-          <video
-            ref={outroVideoRef}
-            className={clsx("pick-row-video", videoPhase === "outro" && "is-visible")}
-            muted={true}
-            playsInline={true}
-            loop={false}
-            preload="auto"
-            aria-hidden="true"
-            onEnded={() => {
-              if (videoPhase === "outro") setVideoPhase("hidden");
-            }}>
-            <source src={`/assets/animations/magic-action-${activeTeamColor}-outro.webm`} type="video/webm" />
-          </video>
-        </>
+        <video
+          key={`${activeTeamColor}-${videoPhase}`}
+          className={clsx("pick-row-video", activeTeamColor === "gold" && "gold")}
+          muted
+          autoPlay
+          playsInline
+          loop={videoPhase === "idle"}
+          aria-hidden="true"
+          onEnded={() => {
+            if (videoPhase === "intro") setVideoPhase("idle");
+            if (videoPhase === "outro") setVideoPhase("hidden");
+          }}>
+          <source src={`/assets/animations/magic-action-${activeTeamColor}-${videoPhase}.webm`} type="video/webm" />
+        </video>
       )}
       {team === 0 ? (
         <>

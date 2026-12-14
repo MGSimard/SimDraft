@@ -318,7 +318,7 @@ a {
 .theme-overriding #team-red .pending-action .pick-row-image-wrapper {
   background: linear-gradient(to bottom, var(--clrGold3), var(--clrGold4));
 }
-.pick-row-image-wrapper::before {
+.pending-action .pick-row-image-wrapper::before {
   content: "";
   position: absolute;
   inset: -0.8rem;
@@ -326,7 +326,9 @@ a {
   background-position: center;
   background-size: contain;
   z-index: 1;
-  animation: spin 2s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: spin 2s linear infinite;
+  }
 }
 #team-blue .pending-action .pick-row-image-wrapper::before {
   background-image: url("/assets/spinner_blue.png");
@@ -392,6 +394,12 @@ a {
     animation: glowInGold 1s ease-out;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  #team-blue .pick-row.pending-action,
+  #team-red .pick-row.pending-action {
+    animation: none;
+  }
+}
 @keyframes glowInBlue {
   0% {
     border-color: oklch(from var(--clrBlue3) 1 0 h);
@@ -420,12 +428,6 @@ a {
   object-fit: cover;
   z-index: -1;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.12s linear;
-  will-change: opacity;
-}
-.pick-row-video.is-visible {
-  opacity: 1;
 }
 #team-blue .pick-row-video {
   left: 0;
@@ -437,7 +439,7 @@ a {
   mask: linear-gradient(to left, black 0%, black 70%, transparent 100%);
   -webkit-mask: linear-gradient(to left, black 0%, black 70%, transparent 100%);
 }
-#team-red .overriding .pick-row-video {
+#team-red .pick-row-video.gold {
   transform: scaleX(-1);
 }
 .pick-separator {
@@ -622,6 +624,8 @@ a {
   padding: 0 3.2rem;
 }
 #champion-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
   gap: 3.2rem;
@@ -770,19 +774,12 @@ a {
   width: var(--trackWidth);
   height: 100%;
   z-index: 10;
-  &.scrollbarTrackTouch {
-    opacity: 1;
-    transition: opacity 0.3s ease;
-  }
 }
 #scrollbar-thumb {
   width: 100%;
-  min-height: 4rem;
   background: var(--clrGold5);
   border-radius: 999rem;
-  &.thumbTouch {
-    transition: transform 0.1s ease-out;
-  }
+  touch-action: none;
 }
 #center-footer {
   position: relative;
@@ -1193,7 +1190,7 @@ a {
     width: 3.2rem;
     height: 3.2rem;
   }
-  .pick-row-image-wrapper::before {
+  .pending-action .pick-row-image-wrapper::before {
     inset: -0.3rem;
   }
   .pick-row > div {

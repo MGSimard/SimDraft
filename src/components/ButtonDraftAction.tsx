@@ -4,16 +4,7 @@ import { clsx } from "clsx";
 import { useShallow } from "zustand/react/shallow";
 
 export function ButtonDraftAction() {
-  const {
-    actionType,
-    cancelAnyOverride,
-    isDraftComplete,
-    isOverridingAny,
-    lockIn,
-    reset,
-    selectedChampion,
-    unavailableChampions,
-  } = useDraftStore(
+  const { actionType, cancelAnyOverride, isDraftComplete, isOverridingAny, lockIn, reset, canLock } = useDraftStore(
     useShallow((state) => ({
       actionType: state.getCurrentActionType(),
       cancelAnyOverride: state.cancelAnyOverride,
@@ -21,8 +12,7 @@ export function ButtonDraftAction() {
       isOverridingAny: state.isOverridingAny(),
       lockIn: state.lockIn,
       reset: state.reset,
-      selectedChampion: state.selectedChampion,
-      unavailableChampions: state.getUnavailableChampions(),
+      canLock: !!state.selectedChampion && state.isChampionAvailable(state.selectedChampion),
     }))
   );
 
@@ -36,13 +26,7 @@ export function ButtonDraftAction() {
           ? "BAN"
           : "ERROR";
 
-  const isDisabled = isOverridingAny
-    ? false
-    : isDraftComplete
-      ? false
-      : !selectedChampion
-        ? true
-        : unavailableChampions.has(selectedChampion);
+  const isDisabled = !isOverridingAny && !isDraftComplete && !canLock;
 
   const handleClick = () => {
     if (isOverridingAny) {

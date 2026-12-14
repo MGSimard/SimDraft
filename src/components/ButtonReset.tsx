@@ -3,21 +3,9 @@ import { useDraftStore } from "@/lib/store/draftStore";
 
 export function ButtonReset() {
   const reset = useDraftStore((state) => state.reset);
-  const currentStepIndex = useDraftStore((state) => state.currentStepIndex);
-  const selectedChampion = useDraftStore((state) => state.selectedChampion);
-  const picks = useDraftStore((state) => state.picks);
-  const bans = useDraftStore((state) => state.bans);
-  const overridingPick = useDraftStore((state) => state.overridingPick);
-  const overridingBan = useDraftStore((state) => state.overridingBan);
-
-  // Check if there's anything to reset
-  const hasProgressToReset =
-    currentStepIndex > 0 ||
-    selectedChampion !== null ||
-    overridingPick !== null ||
-    overridingBan !== null ||
-    picks.flat().some((pick) => pick !== null) ||
-    bans.flat().some((ban) => ban !== null);
+  const hasProgressToReset = useDraftStore(
+    (state) => state.currentStepIndex > 0 || state.selectedChampion !== null || state.isOverridingAny()
+  );
 
   const handleClick = () => {
     if (window.confirm("Are you sure you want to reset the draft?")) {
