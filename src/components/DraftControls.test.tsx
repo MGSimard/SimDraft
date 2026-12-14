@@ -53,7 +53,7 @@ it("keeps the active row without mounting hidden or reduced-motion video", () =>
     act(() => {
       media.dispatchEvent(new Event("change"));
     });
-    expect(container.querySelectorAll("video")).toHaveLength(matches ? 0 : 1);
+    expect(container.querySelectorAll("video")).toHaveLength(matches ? 0 : 2);
   }
 });
 
@@ -87,24 +87,65 @@ it("updates the scrollbar on scroll and hides it when filtering removes overflow
 });
 
 it("finds Locke and plays the active row's intro, idle and outro across draft steps", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   expect(searchChampions("locke")).toMatchObject([{ key: "805", name: "Locke" }]);
   const { container } = render(<PickRow team={0} pickIndex={0} label="B1" />);
-  function activeVideo(phase: string) {
-    expect(container.querySelectorAll("video")).toHaveLength(1);
-    const video = container.querySelector("video");
-    expect(video?.autoplay).toBe(true);
-    expect(video?.loop).toBe(phase === "idle");
-    expect(video?.querySelector("source")?.src).toContain(`blue-${phase}.webm`);
-    return video!;
+  function video(phase: string) {
+    return container.querySelector<HTMLSourceElement>(`source[src$="blue-${phase}.webm"]`)!
+      .parentElement as HTMLVideoElement;
   }
-  fireEvent.ended(activeVideo("intro"));
-  activeVideo("idle");
+  const intro = video("intro");
+  const idle = video("idle");
+  expect(intro.autoplay).toBe(true);
+  expect(idle.loop).toBe(true);
+  expect(idle.preload).toBe("auto");
+  let presentFrame!: VideoFrameRequestCallback;
+  Object.assign(idle, {
+    requestVideoFrameCallback(callback: VideoFrameRequestCallback) {
+      presentFrame = callback;
+      return 1;
+    },
+    cancelVideoFrameCallback() {},
+  });
+  fireEvent.ended(intro);
+  fireEvent.playing(idle);
+  expect(intro.isConnected).toBe(true);
+  expect(intro.style.opacity).toBe("1");
+  expect(idle.style.opacity).toBe("0");
+  act(() => presentFrame(0, {} as VideoFrameCallbackMetadata));
+  expect(intro.isConnected).toBe(false);
+  expect(idle.style.opacity).toBe("1");
+  expect(container.querySelectorAll("video")).toHaveLength(1);
   act(() => {
     useDraftStore.getState().selectChampion("805");
     useDraftStore.getState().lockIn();
   });
-  fireEvent.ended(activeVideo("outro"));
+  const outro = video("outro");
+  expect(idle.isConnected).toBe(true);
+  fireEvent.playing(outro);
+  expect(idle.isConnected).toBe(false);
+  expect(outro.style.opacity).toBe("1");
+  fireEvent.ended(outro);
   expect(container.querySelector("video")).toBeNull();
+});
+
+it("restarts the intro if undo interrupts a buffering outro", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const { container } = render(<PickRow team={0} pickIndex={0} label="B1" />);
+  const store = useDraftStore.getState();
+  const intro = container.querySelector("video")!;
+  fireEvent.ended(intro);
+  act(() => {
+    store.selectChampion("805");
+    store.lockIn();
+  });
+  const outro = container.querySelector('source[src$="blue-outro.webm"]')!.parentElement!;
+  act(() => store.undoStep());
+  fireEvent.playing(outro);
+  expect(intro.isConnected).toBe(false);
+  expect(outro.isConnected).toBe(false);
+  expect(container.querySelector("video")?.style.opacity).toBe("1");
+  expect(container.querySelector("video source")?.getAttribute("src")).toContain("blue-intro.webm");
 });
 
 it("opens the file chooser from the menu and collapses it", () => {

@@ -2,7 +2,7 @@ import { useDraftStore } from "@/lib/store/draftStore";
 import { ACTION_TYPE, TEAM } from "@/lib/store/constants";
 import type { TeamIndex, ActionIndex, PickLabel } from "@/lib/store/types";
 import { championByKey } from "@/datasets/championPreprocessed";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clsx } from "clsx";
 
 interface PickRowProps {
@@ -12,6 +12,48 @@ interface PickRowProps {
 }
 
 type VideoPhase = "hidden" | "intro" | "idle" | "outro";
+type Clip = Exclude<VideoPhase, "hidden">;
+
+function RowVideo({ color, phase, onEnded }: { color: string; phase: Clip; onEnded: () => void }) {
+  const [visible, setVisible] = useState(phase);
+  const incoming = useRef<HTMLVideoElement>(null);
+
+  useLayoutEffect(() => {
+    const video = incoming.current;
+    if (!video || phase === visible) return;
+
+    // Keep the previous frame on screen while the next clip buffers and decodes.
+    const reveal = () => setVisible(phase);
+    const frame = video.requestVideoFrameCallback?.(reveal);
+    if (frame === undefined) video.addEventListener("playing", reveal, { once: true });
+    void video.play().catch((error: DOMException) => {
+      if (error.name !== "AbortError") console.warn("Could not play draft animation", error);
+    });
+    return () => {
+      if (frame !== undefined) video.cancelVideoFrameCallback(frame);
+      video.removeEventListener("playing", reveal);
+    };
+  }, [phase, visible]);
+
+  // Warm the loop during the intro. Once it is visible, only the loop stays mounted.
+  const clips: Array<Clip> = phase === "intro" ? ["intro", "idle"] : visible === phase ? [phase] : [visible, phase];
+  return clips.map((clip) => (
+    <video
+      key={clip}
+      ref={clip === phase ? incoming : null}
+      className={clsx("pick-row-video", color === "gold" && "gold")}
+      style={{ opacity: clip === visible ? 1 : 0 }}
+      muted
+      autoPlay={clip === "intro"}
+      preload="auto"
+      playsInline
+      loop={clip === "idle"}
+      aria-hidden="true"
+      onEnded={clip === phase ? onEnded : undefined}>
+      <source src={`/assets/animations/magic-action-${color}-${clip}.webm`} type="video/webm" />
+    </video>
+  ));
+}
 
 function useVideosEnabled() {
   const [media] = useState(() => window.matchMedia?.("(max-width: 768px), (prefers-reduced-motion: reduce)"));
@@ -65,14 +107,15 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
   const animate = useVideosEnabled();
   const pendingVideo = animate && isPendingAction;
   const [videoPhase, setVideoPhase] = useState<VideoPhase>(pendingVideo ? "intro" : "hidden");
-  const [activeTeamColor, setActiveTeamColor] = useState(teamColor);
+  const [animation, setAnimation] = useState({ color: teamColor, run: 0 });
 
   // Keep the previous color through the outro, even after override mode ends.
   const wasPending = videoPhase === "intro" || videoPhase === "idle";
   if (!animate && videoPhase !== "hidden") {
     setVideoPhase("hidden");
-  } else if (pendingVideo !== wasPending || (pendingVideo && teamColor !== activeTeamColor)) {
-    if (pendingVideo) setActiveTeamColor(teamColor);
+  } else if (pendingVideo !== wasPending || (pendingVideo && teamColor !== animation.color)) {
+    // Undo can reactivate a row before its previous outro has presented a frame.
+    if (pendingVideo) setAnimation({ color: teamColor, run: animation.run + 1 });
     setVideoPhase(pendingVideo ? "intro" : "outro");
   }
 
@@ -123,20 +166,15 @@ export function PickRow({ team, pickIndex, label }: PickRowProps) {
         isBeingOverridden && "overriding"
       )}>
       {videoPhase !== "hidden" && (
-        <video
-          key={`${activeTeamColor}-${videoPhase}`}
-          className={clsx("pick-row-video", activeTeamColor === "gold" && "gold")}
-          muted
-          autoPlay
-          playsInline
-          loop={videoPhase === "idle"}
-          aria-hidden="true"
+        <RowVideo
+          key={animation.run}
+          phase={videoPhase}
+          color={animation.color}
           onEnded={() => {
             if (videoPhase === "intro") setVideoPhase("idle");
             if (videoPhase === "outro") setVideoPhase("hidden");
-          }}>
-          <source src={`/assets/animations/magic-action-${activeTeamColor}-${videoPhase}.webm`} type="video/webm" />
-        </video>
+          }}
+        />
       )}
       {team === 0 ? (
         <>
